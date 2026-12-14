@@ -1,0 +1,21 @@
+# Never publish the game or anything made from it.
+# ROMs and archives with ROMs
+rom/
+*.zip
+*.7z
+*.bin
+*.smd
+*.SMD
+*.gen
+# The cloned base: the C code in generated/ and build/ is translated from the ROM (the game's code).
+# Whoever downloads this clones the base and makes everything with their own ROM.
+referencias/
+# Builds, console folder (it has the ROM) and test output
+port/build/
+port/deploy/
+*.xex
+*.mp4
+*_log.txt
+*.state
+*.pst
+*.bak
