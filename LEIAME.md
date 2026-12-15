@@ -25,7 +25,8 @@ Não é um emulador rodando o jogo instrução por instrução. Eu parti do [Str
 - Dois jogadores: o segundo controle entra com Start (por enquanto testado no build de PC)
 - O Nick Fury sozinho com um controle só: é só escolher no Options do próprio jogo ("P1-NICK FURY"). O cartucho esquece quando desliga; o port lembra
 - Save state (9 slots) com a imagem do momento, conferido ao carregar e com cópia de segurança do anterior
-- Menu de pausa: save state, avanço rápido, opções de imagem e som, troca de botões
+- Menu de pausa: save state, avanço rápido, opções de imagem e som
+- Qualquer botão em qualquer lugar: em Controls, escolha a ação, aperte A e depois o botão que quiser para ela (qualquer botão, gatilho ou clique de analógico, então controle arcade também serve). Sem apertar nada por 5 segundos, fica o antigo
 - Som num núcleo próprio
 
 Joguei num console de verdade a primeira fase inteira e o começo da segunda, a 60 fps, com save state.

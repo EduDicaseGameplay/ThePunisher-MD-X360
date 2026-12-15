@@ -5,7 +5,11 @@
  *
  * Tabs at the top pick whose bindings these are: player 1's, player 2's (#33) and, with a
  * third player on, player 3's. Left / Right, LB / RB or a click switch them. Players 2
- * and 3 have the pad's actions only: rewind, the menu and fast-forward are player 1's. */
+ * and 3 have the pad's actions only: rewind, the menu and fast-forward are player 1's.
+ *
+ * X360: any button, trigger or stick click can be picked (arcade sticks too). The Guide
+ * button never reaches a game, so a wait with nothing pressed for CAPTURE_S seconds keeps
+ * the old button. Rewind is off on the console, so its row is not shown there. */
 #include "controls.h"
 
 #include <stdio.h>
@@ -31,12 +35,21 @@
 #define TAB_H   30
 #define TAB_PX  15
 
+#define CAPTURE_S 5
+
 static bool open_, capturing;
 static int selected, player;
 static double now, captured_until;      /* "Saved" flash on the row just bound */
+static double capture_since;
 
 static int players(void) { return settings.third_player ? 3 : 2; }
+#ifdef _XBOX
+static int actions(void) { return player ? IN_PAD_COUNT : IN_COUNT - 1; }
+static int action_of(int row) { return !player && row >= IN_REWIND ? row + 1 : row; }   /* X360: no Rewind row */
+#else
 static int actions(void) { return player ? IN_PAD_COUNT : IN_COUNT; }
+static int action_of(int row) { return row; }
+#endif
 static int row_reset(void) { return actions(); }
 static int row_back(void) { return actions() + 1; }
 static int rows(void) { return actions() + 2; }
@@ -92,6 +105,7 @@ static bool activate(void) {
     if (selected == row_back()) { open_ = false; return false; }
     if (selected == row_reset()) { input_player_defaults(player); captured_until = now + 1; return true; }
     capturing = true;
+    capture_since = now;
     return false;
 }
 
@@ -103,21 +117,21 @@ bool controls_event(const SDL_Event *e, float mx, float my) {
         if (e->type == SDL_KEYDOWN && !e->key.repeat) {
             capturing = false;
             if (e->key.keysym.scancode == SDL_SCANCODE_ESCAPE) return false;
-            input_bind_key(player, selected, e->key.keysym.scancode);
+            input_bind_key(player, action_of(selected), e->key.keysym.scancode);
             captured_until = now + 1;
             return true;
         }
         if (e->type == SDL_CONTROLLERBUTTONDOWN) {
             capturing = false;
             if (e->cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE) return false;
-            input_bind_button(player, selected, e->cbutton.button);
+            input_bind_button(player, action_of(selected), e->cbutton.button);
             captured_until = now + 1;
             return true;
         }
         int trigger = input_trigger_pressed(e);   /* a pad's C or Z may be a trigger (#31) */
         if (trigger >= 0) {
             capturing = false;
-            input_bind_button(player, selected, trigger);
+            input_bind_button(player, action_of(selected), trigger);
             captured_until = now + 1;
             return true;
         }
@@ -165,6 +179,9 @@ bool controls_event(const SDL_Event *e, float mx, float my) {
 void controls_render(double time_s) {
     now = time_s;
     if (!open_) return;
+#ifdef _XBOX
+    if (capturing && now - capture_since >= CAPTURE_S) capturing = false;   /* nothing pressed: kept */
+#endif
     if (player >= players()) player = 0;
     ui_fill_rect(0, 0, UI_BASE_W, UI_BASE_H, rgb(0, 0, 0), .55f);
     /* Navy glass in a neon tube, the heading lit like a sign. */
@@ -203,13 +220,19 @@ void controls_render(double time_s) {
         Rgb lc = focus ? rgb_hex(0xFFFFFF) : C_TEXT;
         if (i == row_reset()) { ui_draw_text("Reset to defaults", FONT_UI, 17, 400, 0, LIST_X, y + TEXT_Y, lc, lc, 1); continue; }
         if (i == row_back()) { ui_draw_text("Back", FONT_UI, 17, 400, 0, LIST_X, y + TEXT_Y, lc, lc, 1); continue; }
-        ui_draw_text(input_labels[i], FONT_UI, 17, 400, 0, LIST_X, y + TEXT_Y, lc, lc, 1);
+        int act = action_of(i);
+        ui_draw_text(input_labels[act], FONT_UI, 17, 400, 0, LIST_X, y + TEXT_Y, lc, lc, 1);
         if (focus && capturing) {
             /* Blinking prompt in place of the two bindings. */
+#ifdef _XBOX
+            char countdown[80];
+            snprintf(countdown, sizeof countdown, "Press the button you want\xE2\x80\xA6   %d",
+                     (int)(CAPTURE_S - (now - capture_since) + .999));
+#endif
             float a = .55f + .45f * (float)((int)(now * 2.5) & 1);
             ui_draw_text(
 #ifdef _XBOX
-                         "Press a button\xE2\x80\xA6",
+                         countdown,
 #else
                          "Press a key or a controller button\xE2\x80\xA6   Esc cancels",
 #endif
@@ -220,12 +243,12 @@ void controls_render(double time_s) {
         Rgb vc = focus ? yellow : C_VALUE;
         if (focus && now < captured_until) vc = rgb_hex(0x8FD19E);
 #ifdef _XBOX
-        ui_draw_text(input_button_name(player, i), FONT_VALUE, 16.5f, 600, 0, KEY_X, y + TEXT_Y, vc, vc, 1);
+        ui_draw_text(input_button_name(player, act), FONT_VALUE, 16.5f, 600, 0, KEY_X, y + TEXT_Y, vc, vc, 1);
 #else
-        const char *key = input_key_name(player, i);
+        const char *key = input_key_name(player, act);
         Rgb kc = key[0] == '(' && !focus ? C_DIM : vc;   /* "(none)": no key yet */
         ui_draw_text(key, FONT_VALUE, 16.5f, 600, 0, KEY_X, y + TEXT_Y, kc, kc, 1);
-        ui_draw_text(input_button_name(player, i), FONT_VALUE, 16.5f, 600, 0, PAD_X, y + TEXT_Y, vc, vc, 1);
+        ui_draw_text(input_button_name(player, act), FONT_VALUE, 16.5f, 600, 0, PAD_X, y + TEXT_Y, vc, vc, 1);
 #endif
     }
 #ifdef _XBOX

@@ -25,7 +25,8 @@ It isn't an emulator running the game one instruction at a time. I started from 
 - Two players: the second controller joins with Start (so far tried on the PC build)
 - Nick Fury alone on one controller: pick him in the game's own Options ("P1-NICK FURY"). The cartridge forgets it when you turn it off; the port remembers it
 - Save states (9 slots) with a picture of the moment, checked when loaded, with a backup of the previous one
-- Pause menu: save states, fast-forward, picture and sound options, button remapping
+- Pause menu: save states, fast-forward, picture and sound options
+- Any button anywhere: in Controls, pick the action, press A, then press the button you want for it (any button, trigger or stick click, so arcade sticks work too). Nothing pressed for 5 seconds keeps the old one
 - Sound on its own core
 
 I played it on a real console through the first stage and into the second, at 60 fps, with save states.
