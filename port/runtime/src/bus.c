@@ -99,19 +99,36 @@ static uint8_t rom_buf[ROM_SIZE];
 
 /* Loads the ROM of one of this build's editions and makes it `game`. A file that is not one
  * leaves the loaded ROM and `game` as they were. */
+#ifdef _XBOX
+/* X360 (PUNISHER): the start read the same ROM file three times in a row (the search, the
+ * load, the edition); the file read last stays loaded, so a second ask for it is answered
+ * from memory. */
+static char loaded_path[1100];
+#endif
+
 const char *bus_load_rom(const char *path) {
     const char *why = NULL;
+#ifdef _XBOX
+    if (game && loaded_path[0] && !strcmp(path, loaded_path)) return NULL;
+    loaded_path[0] = 0;
+#endif
     const GameEdition *e = read_rom(path, rom_buf, &why);
     if (!e) return why;
     memcpy(bus.rom, rom_buf, rom_read);
     memset(bus.rom + rom_read, 0xFF, ROM_SIZE - rom_read);
     bus.rom_size = (uint32_t)rom_read;
     game = e;
+#ifdef _XBOX
+    snprintf(loaded_path, sizeof loaded_path, "%s", path);
+#endif
     return NULL;
 }
 
 const GameEdition *bus_rom_edition(const char *path) {
     const char *why;
+#ifdef _XBOX
+    if (game && loaded_path[0] && !strcmp(path, loaded_path)) return game;
+#endif
     return read_rom(path, rom_buf, &why);
 }
 

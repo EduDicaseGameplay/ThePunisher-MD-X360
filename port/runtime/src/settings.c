@@ -199,7 +199,11 @@ int settings_edition_count(void) {
     return editions(list);
 }
 
-void settings_save(const char *path) {
+void settings_save(const char *path_final) {
+    /* PUNISHER: written to settings.ini.tmp, then put in place: the console turned off while
+     * saving leaves the old file, not half of a new one. */
+    char path[1100];
+    snprintf(path, sizeof path, "%s.tmp", path_final);
     FILE *f = fopen(path, "w");
     if (!f) return;
     fprintf(f, "# " GAME_TITLE " Recomp settings\n");
@@ -264,7 +268,10 @@ void settings_save(const char *path) {
     input_ini_save(f);
     outfit_ini_save(f);
     fighters_ini_save(f);
-    fclose(f);
+    bool ok = !ferror(f);
+    if (fclose(f) || !ok) { remove(path); return; }
+    remove(path_final);                 /* rename does not replace a file on Windows or the console */
+    rename(path, path_final);
 }
 
 int settings_extra_width(void) {

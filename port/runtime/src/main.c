@@ -41,6 +41,43 @@
 void x360_log_write(const char *text, unsigned length);
 void x360_wait_vblank(void);    /* sdl_x360_video.cpp */
 #define X360_MARK(s) x360_log_write("[main] " s "\n", (unsigned)sizeof("[main] " s "\n") - 1)
+/* PUNISHER: a start that never reached play. boot.mark is made before settings.ini is read and
+ * deleted after BOOT_OK_FRAMES pictures (or on quitting): still there at the next start means
+ * the last one fell over on the way, so settings.ini is set aside as settings_crash.ini and the
+ * port starts from the defaults instead of falling over again. */
+#define BOOT_OK_FRAMES 120
+static char x360_boot_mark[1100];
+static void x360_boot_check(const char *base, const char *ini) {
+    snprintf(x360_boot_mark, sizeof x360_boot_mark, "%sboot.mark", base);
+    FILE *m = fopen(x360_boot_mark, "rb");
+    if (m) {
+        fclose(m);
+        char bad[1100];
+        snprintf(bad, sizeof bad, "%ssettings_crash.ini", base);
+        remove(bad);
+        if (!rename(ini, bad)) X360_MARK("the last start did not reach the game: settings.ini set aside as settings_crash.ini");
+        else X360_MARK("the last start did not reach the game (no settings.ini to set aside)");
+    }
+    m = fopen(x360_boot_mark, "wb");
+    if (m) { fputs("starting\n", m); fclose(m); }
+}
+static void x360_boot_done(void) {
+    if (x360_boot_mark[0]) { remove(x360_boot_mark); x360_boot_mark[0] = 0; X360_MARK("running"); }
+}
+/* PUNISHER: settings.ini in the log at every start (the empty key_ lines aside: no keyboard here). */
+static void x360_log_settings(const char *ini) {
+    FILE *f = fopen(ini, "r");
+    if (!f) { X360_MARK("no settings.ini: defaults"); return; }
+    char line[1200], out[1300];
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        const char *eq = strchr(line, '=');
+        if (!line[0] || line[0] == '#' || (eq && !eq[1] && strstr(line, "key_"))) continue;
+        int n = snprintf(out, sizeof out, "[settings] %s\n", line);
+        if (n > 0) x360_log_write(out, (unsigned)(n < (int)sizeof out ? n : (int)sizeof out - 1));
+    }
+    fclose(f);
+}
 /* Every 5 s the log gets the shown and game frame rates and where the time went:
  * emu = 68000 + VDP + sound (machine_run_frame), present = waiting in Present (vsync, GPU). */
 static struct { Uint64 t0, emu, present, wait, menu; int frames, game_frames, menu_frames; } x360_perf;   /* PUNISHER: menu, menu_frames */
@@ -413,6 +450,10 @@ int main(int argc, char **argv) {
     savestate_init(base_dir);
     X360_MARK("fighters_preview_load");
     fighters_preview_load(base_dir);
+#ifdef _XBOX
+    x360_boot_check(base_dir, ini);
+    x360_log_settings(ini);
+#endif
     X360_MARK("settings_load");
     settings_load(ini);
     X360_MARK("settings ok");
@@ -724,6 +765,7 @@ int main(int argc, char **argv) {
     /* X360: the ROM is found beside default.xex (x360_rom.c), not picked in a file dialog. */
     {
         extern int x360_find_rom(char *out, size_t n);
+        X360_MARK("rom search: reading the ROM settings.ini names");
         if ((!settings.rom_path[0] || bus_load_rom(settings.rom_path)) &&
             x360_find_rom(settings.rom_path, sizeof settings.rom_path))
             settings_save(ini);
@@ -734,7 +776,7 @@ int main(int argc, char **argv) {
         X360_MARK("launcher");
         if (!launcher_run(ini)) { SDL_Quit(); return launcher_window_closed ? EXIT_WINDOW_CLOSED : 0; }
     }
-    X360_MARK("load rom");
+    X360_MARK("load rom");   /* X360: the ROM found above, already in memory */
     const char *err = settings.rom_path[0] ? bus_load_rom(settings.rom_path) : "no ROM selected";
     if (err) {
         char msg[1400];
@@ -746,6 +788,7 @@ int main(int argc, char **argv) {
     /* The ROM played is its edition's ROM and sets the edition (an older settings.ini names
      * only rom_path). */
     settings_use_rom(settings.rom_path);
+    X360_MARK("rom ok");
     if (!headless_frames && rom_from_args) {
         /* Remember a ROM path given on the command line, but not the other options
          * given there (--filter, --widescreen, ...): those are for this run. */
@@ -760,8 +803,11 @@ int main(int argc, char **argv) {
     if (!headless_frames) load_menu_sounds();   /* before the reset: it runs the ROM to the title */
     if (headless_frames) memset(bus.sram, 0xFF, SRAM_SIZE);
     else load_sram();
+    X360_MARK("save RAM ok");
     apply_settings();
+    X360_MARK("settings applied");
     machine_reset();
+    X360_MARK("reset ok");
     rewind_reset(settings.rewind ? (size_t)settings.rewind_mb << 20 : 0);
 
     if (headless_frames) {
@@ -1173,8 +1219,12 @@ int main(int argc, char **argv) {
     SDL_Texture *menu_tex = NULL;
     int menu_tex_w = 0, menu_tex_h = 0;
     bool running = true, fast_now = false;
+    X360_MARK("window and sound ok");
     combat_stats_load(base_dir);
     automap_load(base_dir);
+#ifdef _XBOX
+    int x360_pictures = 0;
+#endif
     while (running) {
         /* PUNISHER: the fighter picked in the game's Options, written at once (punisher.c). */
         if (punisher_settings_changed() && !test_overrides) settings_save(ini);
@@ -1335,16 +1385,23 @@ int main(int argc, char **argv) {
                      * player 2's. Otherwise player 1 plays on whichever was used last. Players
                      * 2 and 3 have keys of their own too (none until they pick some). */
                     bool two = !settings.player2 && pads_count() >= 2;
+#ifdef _XBOX
+                    static int x360_frames_run;        /* PUNISHER: the first frames, step by step, in the log */
+                    bool x360_first = x360_frames_run < 3;
+                    if (x360_first) X360_MARK("frame: controllers");
+#endif
                     pad_state[0] = input_pad_bits(0, keys, two ? pads_player(0) : pads_active());
                     pad_state[1] = settings.player2 ? ai_pad() : input_pad_bits(1, keys, two ? pads_player(1) : NULL);
                     third_pad = input_pad_bits(2, keys, pads_count() >= 3 ? pads_player(2) : NULL);
                     rewind_push(PADS_BOTH());
                     cheats_frame();
 #ifdef _XBOX
+                    if (x360_first) X360_MARK("frame: running the game");
                     Uint64 x360_e0 = SDL_GetPerformanceCounter();
                     machine_run_frame(framebuffer, FB_W);
                     x360_perf.emu += SDL_GetPerformanceCounter() - x360_e0;
                     x360_perf.game_frames++;
+                    if (x360_first) { X360_MARK("frame: done"); x360_frames_run++; }
 #else
                     machine_run_frame(framebuffer, FB_W);
 #endif
@@ -1460,6 +1517,8 @@ int main(int argc, char **argv) {
         SDL_RenderPresent(ren);
 #ifdef _XBOX
         x360_perf_frame(before_present, SDL_GetPerformanceCounter());
+        if (++x360_pictures == 1) X360_MARK("first picture");
+        else if (x360_pictures == BOOT_OK_FRAMES) x360_boot_done();
 #endif
         /* If the driver ignores vsync, don't spin: wait about one refresh. */
         Uint64 after = SDL_GetPerformanceCounter();
@@ -1477,6 +1536,9 @@ int main(int argc, char **argv) {
     }
 
     X360_MARK("exit: saving");
+#ifdef _XBOX
+    x360_boot_done();
+#endif
     save_coverage();
     save_sram();
     combat_stats_save(base_dir);

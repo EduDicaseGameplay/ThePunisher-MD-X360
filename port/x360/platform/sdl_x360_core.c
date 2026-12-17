@@ -336,12 +336,16 @@ const char *SDL_GameControllerGetStringForAxis(SDL_GameControllerAxis a) {
     return a >= 0 && a < SDL_CONTROLLER_AXIS_MAX ? k_axis_names[a] : NULL;
 }
 SDL_GameControllerButton SDL_GameControllerGetButtonFromString(const char *s) {
-    for (int b = 0; s && b < SDL_CONTROLLER_BUTTON_MAX; b++) if (!_stricmp(s, k_button_names[b])) return (SDL_GameControllerButton)b;
+    /* PUNISHER: the table names only the 15 buttons the pad has; the rest are NULL, and
+     * _stricmp(s, NULL) was reached for every trigger binding read from settings.ini. */
+    for (int b = 0; s && b < SDL_CONTROLLER_BUTTON_MAX; b++)
+        if (k_button_names[b] && !_stricmp(s, k_button_names[b])) return (SDL_GameControllerButton)b;
     return SDL_CONTROLLER_BUTTON_INVALID;
 }
 SDL_GameControllerAxis SDL_GameControllerGetAxisFromString(const char *s) {
     if (s && (*s == '+' || *s == '-')) s++;
-    for (int a = 0; s && a < SDL_CONTROLLER_AXIS_MAX; a++) if (!_stricmp(s, k_axis_names[a])) return (SDL_GameControllerAxis)a;
+    for (int a = 0; s && a < SDL_CONTROLLER_AXIS_MAX; a++)
+        if (k_axis_names[a] && !_stricmp(s, k_axis_names[a])) return (SDL_GameControllerAxis)a;
     return SDL_CONTROLLER_AXIS_INVALID;
 }
 
